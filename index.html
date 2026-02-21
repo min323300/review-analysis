@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>플레이스 리뷰 분석 시스템</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Noto Sans KR', sans-serif; background: #f5f7fa; color: #333; }
+
+.header {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white; padding: 20px 30px;
+}
+.header h1 { font-size: 22px; }
+.header p { font-size: 13px; opacity: 0.8; margin-top: 4px; }
+
+.container { max-width: 900px; margin: 30px auto; padding: 0 20px; }
+
+.card {
+  background: white; border-radius: 12px;
+  padding: 24px; margin-bottom: 20px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+}
+.card h2 { font-size: 16px; color: #555; margin-bottom: 16px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+label { font-size: 13px; color: #666; display: block; margin-bottom: 4px; }
+input, select, textarea {
+  width: 100%; padding: 10px 12px; border: 1px solid #ddd;
+  border-radius: 8px; font-size: 14px; font-family: inherit;
+}
+textarea { resize: vertical; min-height: 200px; }
+
+.btn-analyze {
+  width: 100%; padding: 16px; background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white; border: none; border-radius: 10px; font-size: 16px;
+  font-weight: bold; cursor: pointer; margin-top: 10px;
+}
+.btn-analyze:hover { opacity: 0.9; }
+.btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; }
+
+#result { display: none; }
+
+.sentiment-bar { display: flex; height: 30px; border-radius: 8px; overflow: hidden; margin: 12px 0; }
+.bar-pos { background: #48bb78; display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; }
+.bar-neu { background: #a0aec0; display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; }
+.bar-neg { background: #fc8181; display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; }
+
+.keywords { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.keyword-tag {
+  background: #eef2ff; color: #4c51bf; padding: 6px 12px;
+  border-radius: 20px; font-size: 13px;
+}
+.keyword-tag span { font-weight: bold; }
+
+.neg-tag {
+  background: #fff5f5; color: #c53030; padding: 6px 12px;
+  border-radius: 20px; font-size: 13px;
+}
+
+.strategy-item {
+  background: #f0fff4; border-left: 4px solid #48bb78;
+  padding: 12px 16px; border-radius: 0 8px 8px 0;
+  margin-bottom: 8px; font-size: 14px;
+}
+
+.loading {
+  text-align: center; padding: 40px;
+  color: #667eea; font-size: 15px; display: none;
+}
+
+.summary-box {
+  background: #fafafa; border-radius: 8px;
+  padding: 14px; font-size: 14px; line-height: 1.7;
+  color: #555; border: 1px solid #eee;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📊 플레이스 리뷰 분석 시스템</h1>
+  <p>리뷰 붙여넣기 → AI 분석 → 마케팅 전략 자동 제안</p>
+</div>
+
+<div class="container">
+
+  <div class="card">
+    <h2>📌 매장 정보</h2>
+    <div class="grid2" style="margin-bottom:12px">
+      <div>
+        <label>매장명</label>
+        <input type="text" id="storeName" placeholder="예: 의정부 한우집">
+      </div>
+      <div>
+        <label>지역</label>
+        <input type="text" id="region" placeholder="예: 의정부시 의정부동">
+      </div>
+    </div>
+    <div class="grid2">
+      <div>
+        <label>업종</label>
+        <select id="category">
+          <option>고깃집</option>
+          <option>한식</option>
+          <option>중식</option>
+          <option>일식</option>
+          <option>분식</option>
+          <option>카페</option>
+          <option>의원/병원</option>
+          <option>기타</option>
+        </select>
+      </div>
+      <div>
+        <label>주요 타겟</label>
+        <select id="target">
+          <option>회식</option>
+          <option>가족모임</option>
+          <option>데이트</option>
+          <option>점심식사</option>
+          <option>혼밥</option>
+          <option>전체</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📝 리뷰 붙여넣기</h2>
+    <label style="margin-bottom:8px">네이버 플레이스 리뷰를 복사해서 붙여넣으세요 (50개 이상 권장)</label>
+    <textarea id="reviews" placeholder="리뷰1&#10;리뷰2&#10;리뷰3&#10;..."></textarea>
+    <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">
+      🔍 AI 분석 시작
+    </button>
+  </div>
+
+  <div class="loading" id="loading">
+    ⏳ AI가 리뷰를 분석중입니다... (10~20초 소요)
+  </div>
+
+  <div id="result">
+
+    <div class="card">
+      <h2>😊 감정 분석</h2>
+      <div class="sentiment-bar" id="sentimentBar"></div>
+      <div id="sentimentLabel" style="font-size:13px; color:#666"></div>
+    </div>
+
+    <div class="card">
+      <h2>🔑 키워드 TOP 10</h2>
+      <div class="keywords" id="keywords"></div>
+    </div>
+
+    <div class="card">
+      <h2>⚠️ 개선 필요 키워드</h2>
+      <div class="keywords" id="negKeywords"></div>
+    </div>
+
+    <div class="card">
+      <h2>✅ 마케팅 전략 제안</h2>
+      <div id="strategies"></div>
+    </div>
+
+    <div class="card">
+      <h2>📋 리뷰 종합 요약</h2>
+      <div class="summary-box" id="summary"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzWIROHAL8AoxdiG2O8qIXt9joGqRxzl-1eclwBoAYJkytO68JiifeC6tV-LG8TdLew0Q/exec";
+
+async function analyze() {
+  const storeName = document.getElementById("storeName").value.trim();
+  const region = document.getElementById("region").value.trim();
+  const category = document.getElementById("category").value;
+  const target = document.getElementById("target").value;
+  const reviews = document.getElementById("reviews").value.trim();
+
+  if (!storeName || !reviews) {
+    alert("매장명과 리뷰를 입력해주세요.");
+    return;
+  }
+  if (reviews.length < 100) {
+    alert("리뷰가 너무 짧습니다. 더 많은 리뷰를 붙여넣어 주세요.");
+    return;
+  }
+
+  document.getElementById("analyzeBtn").disabled = true;
+  document.getElementById("loading").style.display = "block";
+  document.getElementById("result").style.display = "none";
+
+  try {
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify({ storeName, region, category, target, reviews })
+    });
+    const data = await response.json();
+
+    if (!data.success) throw new Error(data.error);
+
+    renderResult(data.data);
+
+  } catch (err) {
+    alert("분석 중 오류 발생: " + err.message);
+  } finally {
+    document.getElementById("analyzeBtn").disabled = false;
+    document.getElementById("loading").style.display = "none";
+  }
+}
+
+function renderResult(d) {
+  const bar = document.getElementById("sentimentBar");
+  bar.innerHTML = `
+    <div class="bar-pos" style="width:${d.sentiment.positive}%">긍정 ${d.sentiment.positive}%</div>
+    <div class="bar-neu" style="width:${d.sentiment.neutral}%">중립</div>
+    <div class="bar-neg" style="width:${d.sentiment.negative}%">부정 ${d.sentiment.negative}%</div>
+  `;
+
+  const kw = document.getElementById("keywords");
+  kw.innerHTML = d.keywords.map((k, i) =>
+    `<div class="keyword-tag">${i+1}. <span>${k.word}</span> (${k.count}회)</div>`
+  ).join("");
+
+  const neg = document.getElementById("negKeywords");
+  neg.innerHTML = d.negativeKeywords.map(k =>
+    `<div class="neg-tag">⚠️ ${k}</div>`
+  ).join("");
+
+  const str = document.getElementById("strategies");
+  str.innerHTML = d.strategies.map(s =>
+    `<div class="strategy-item">✔ ${s}</div>`
+  ).join("");
+
+  document.getElementById("summary").textContent = d.summary;
+
+  document.getElementById("result").style.display = "block";
+  document.getElementById("result").scrollIntoView({ behavior: "smooth" });
+}
+</script>
+</body>
+</html>
